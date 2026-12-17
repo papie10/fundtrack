@@ -98,3 +98,23 @@ model UserRole {
   @@index([roleId])
   @@map("user_roles")
 }
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  occurredAt    DateTime @default(now())
+  actorId       String?
+  actorEmail    String?
+  action        String
+  entityType    String?
+  entityId      String?
+  previousState Json?
+  newState      Json?
+  comment       String?
+  metadata      Json?
+  ipAddress     String?
+
+  @@index([occurredAt])
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}

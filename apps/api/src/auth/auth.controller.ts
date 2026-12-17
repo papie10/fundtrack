@@ -15,6 +15,7 @@ import { AuthService } from './auth.service';
 import type { AuthedRequest } from './auth.types';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
+import type { Request, Response } from 'express';
 
 const cookieOptions = {
   httpOnly: true,
@@ -27,17 +28,19 @@ const cookieOptions = {
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  @Public()
+    @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const { accessToken, user } = await this.auth.login(
       dto.email,
       dto.password,
+      req.ip,
     );
     res.cookie(ACCESS_COOKIE, accessToken, {
       ...cookieOptions,
@@ -52,7 +55,7 @@ export class AuthController {
     return req.user;
   }
 
-  @AllowPasswordChange()
+   @AllowPasswordChange()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('change-password')
   @HttpCode(204)
@@ -64,6 +67,7 @@ export class AuthController {
       req.user.id,
       dto.currentPassword,
       dto.newPassword,
+      req.ip,
     );
   }
 
