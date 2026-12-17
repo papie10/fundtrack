@@ -8,7 +8,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
-import { IS_PUBLIC_KEY, ROLES_KEY } from './auth.decorators';
+import {
+  ALLOW_PASSWORD_CHANGE_KEY,
+  IS_PUBLIC_KEY,
+  ROLES_KEY,
+} from './auth.decorators';
 import { activeRoleNames, AuthedRequest } from './auth.types';
 
 export const ACCESS_COOKIE = 'ft_access';
@@ -23,10 +27,12 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const targets = [context.getHandler(), context.getClass()];
+
+    const isPublic = this.reflector.getAllAndOverride<boolean>(
+      IS_PUBLIC_KEY,
+      targets,
+    );
     if (isPublic) return true;
 
     const req = context.switchToHttp().getRequest<AuthedRequest>();
@@ -55,6 +61,22 @@ export class AuthGuard implements CanActivate {
       roles: activeRoleNames(user.roles),
       mustChangePassword: user.mustChangePassword,
     };
+
+    // A user on a temporary password may only use routes that allow it.
+    if (user.mustChangePassword) {
+      const allowed = this.reflector.getAllAndOverride<boolean>(
+        ALLOW_PASSWORD_CHANGE_KEY,
+        targets,
+      );
+      if (!allowed) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'PASSWORD_CHANGE_REQUIRED',
+          message: 'You must change your temporary password first.',
+        });
+      }
+    }
+
     return true;
   }
 }

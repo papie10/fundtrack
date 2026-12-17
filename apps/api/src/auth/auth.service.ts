@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,7 +10,8 @@ import { activeRoleNames, AuthUser } from './auth.types';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
-const GENERIC_ERROR = 'Invalid email or password, or the account is temporarily locked.';
+const GENERIC_ERROR =
+  'Invalid email or password, or the account is temporarily locked.';
 
 @Injectable()
 export class AuthService {
@@ -42,7 +47,9 @@ export class AuthService {
         where: { id: user.id },
         data: {
           failedLoginCount: lock ? 0 : failed,
-          lockedUntil: lock ? new Date(now.getTime() + LOCK_MINUTES * 60_000) : null,
+          lockedUntil: lock
+            ? new Date(now.getTime() + LOCK_MINUTES * 60_000)
+            : null,
         },
       });
       throw new UnauthorizedException(GENERIC_ERROR);
@@ -61,5 +68,34 @@ export class AuthService {
       mustChangePassword: user.mustChangePassword,
     };
     return { accessToken, user: authUser };
+  }
+
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException();
+
+    const currentOk = await argon2.verify(user.passwordHash, currentPassword);
+    if (!currentOk) {
+      throw new BadRequestException('The current password is incorrect.');
+    }
+
+    const same = await argon2.verify(user.passwordHash, newPassword);
+    if (same) {
+      throw new BadRequestException(
+        'The new password must be different from the current one.',
+      );
+    }
+
+    const passwordHash = await argon2.hash(newPassword, {
+      type: argon2.argon2id,
+    });
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, mustChangePassword: false },
+    });
   }
 }
